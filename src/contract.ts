@@ -3,7 +3,7 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 export const GMAIL_OAUTH_BEARER_ENV = "GMAIL_OAUTH_BEARER" as const;
 
 export const GMAIL_MCP_PACKAGE_NAME = "@enterpret/gmail-mcp" as const;
-export const GMAIL_MCP_VERSION = "0.1.0" as const;
+export const GMAIL_MCP_VERSION = "0.2.0" as const;
 
 export const GMAIL_V1_SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",

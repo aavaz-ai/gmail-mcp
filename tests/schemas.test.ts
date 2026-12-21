@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +10,7 @@ import {
   sendEmailSchema,
   updateLabelSchema,
 } from "../src/schemas.js";
+import { createGmailMcpServer } from "../src/server.js";
 
 const validSend = {
   to: ["Alice@example.com"],
@@ -82,6 +85,60 @@ describe("send_email schema", () => {
     expect(
       sendEmailSchema.safeParse({ ...validSend, body: "a".repeat(MAX_BODY_LENGTH + 1) }).success,
     ).toBe(false);
+  });
+});
+
+describe("thread header validation", () => {
+  const threaded = { ...validSend, thread_id: "18c1", in_reply_to: "<a1@mail.gmail.com>" };
+
+  it("accepts thread fields and keeps sends without them unchanged", () => {
+    expect(sendEmailSchema.parse(threaded)).toEqual(threaded);
+    expect(sendEmailSchema.parse({ ...validSend, thread_id: "18c1" })).toEqual({
+      ...validSend,
+      thread_id: "18c1",
+    });
+    expect(sendEmailSchema.parse(validSend)).toEqual(validSend);
+  });
+
+  it.each([
+    { in_reply_to: "<a1@mail.gmail.com>" },
+    { references: "<a1@mail.gmail.com>" },
+    { thread_id: "" },
+    { thread_id: "18c1\r\nBcc: a@b.c" },
+    { thread_id: "18c1", in_reply_to: "x\r\nBcc: a@b.c" },
+    { thread_id: "18c1", references: "<a1@mail>\r\n" },
+    { thread_id: "18c1", references: "<a1@mail>\nBcc: a@b.c" },
+    { thread_id: "18c1", in_reply_to: "" },
+  ])("rejects %j", (fields) => {
+    expect(sendEmailSchema.safeParse({ ...validSend, ...fields }).success).toBe(false);
+  });
+
+  it.each([
+    { in_reply_to: "<a1@mail.gmail.com>" },
+    { thread_id: "18c1", references: "x\r\nBcc: a@b.c" },
+  ])("rejects %j before any Gmail call", async (fields) => {
+    let calls = 0;
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    const server = createGmailMcpServer({
+      bearer: "TEST_BEARER_MARKER",
+      fetch: async () => {
+        calls += 1;
+        throw new Error("must not dispatch");
+      },
+    });
+    const client = new Client({ name: "schema-tests", version: "1.0.0" });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({
+      name: "send_email",
+      arguments: { ...validSend, ...fields },
+    });
+    await client.close();
+    await server.close();
+
+    expect(result.isError).toBe(true);
+    expect(calls).toBe(0);
   });
 });
 

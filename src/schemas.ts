@@ -4,6 +4,7 @@ export const MAX_RECIPIENTS = 100;
 export const MAX_SUBJECT_LENGTH = 200;
 export const MAX_BODY_LENGTH = 100_000;
 export const MAX_LABEL_NAME_LENGTH = 200;
+export const MAX_THREAD_HEADER_LENGTH = 900;
 
 const ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
 const DOMAIN_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
@@ -17,6 +18,12 @@ const emailAddressSchema = z
   .regex(BARE_EMAIL_PATTERN, "must be a bare ASCII email address");
 
 const recipientArraySchema = z.array(emailAddressSchema).max(MAX_RECIPIENTS);
+
+const threadHeaderSchema = z
+  .string()
+  .min(1)
+  .max(MAX_THREAD_HEADER_LENGTH)
+  .regex(/^[^\u0000-\u001f\u007f]+$/u, "must not contain CR, LF, or other control characters");
 
 export const sendEmailSchema = z
   .object({
@@ -33,9 +40,28 @@ export const sendEmailSchema = z
       .max(MAX_BODY_LENGTH)
       .regex(/^[^\u0000]*$/u, "must not contain NUL")
       .describe("Complete plain-text body, preserved exactly."),
+    thread_id: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/u, "must be a Gmail thread id")
+      .optional()
+      .describe("Gmail thread id to reply into."),
+    in_reply_to: threadHeaderSchema
+      .optional()
+      .describe("Message-ID of the message being replied to; requires thread_id."),
+    references: threadHeaderSchema
+      .optional()
+      .describe("References header; requires thread_id. Defaults to in_reply_to."),
   })
   .strict()
-  .superRefine(({ to, cc, bcc }, context) => {
+  .superRefine(({ to, cc, bcc, thread_id, in_reply_to, references }, context) => {
+    if (thread_id === undefined && (in_reply_to !== undefined || references !== undefined)) {
+      context.addIssue({
+        code: "custom",
+        message: "in_reply_to and references require thread_id",
+        path: ["thread_id"],
+      });
+    }
+
     if (to.length + cc.length + bcc.length > MAX_RECIPIENTS) {
       context.addIssue({
         code: "custom",
@@ -109,7 +135,9 @@ export const deleteLabelSchema = z
   .object({ name: labelNameSchema.describe("Exact Gmail user-label name to delete.") })
   .strict();
 
-export const sendEmailResultSchema = z.object({ status: z.literal("sent") }).strict();
+export const sendEmailResultSchema = z
+  .object({ status: z.literal("sent"), message_id: z.string(), thread_id: z.string() })
+  .strict();
 
 const publicLabelResultSchema = z
   .object({
@@ -139,6 +167,7 @@ export const deleteLabelResultSchema = z
   .strict();
 
 export type SendEmailInput = z.infer<typeof sendEmailSchema>;
+export type SendEmailResult = z.infer<typeof sendEmailResultSchema>;
 export type CreateLabelInput = z.infer<typeof createLabelSchema>;
 export type UpdateLabelInput = z.infer<typeof updateLabelSchema>;
 export type DeleteLabelInput = z.infer<typeof deleteLabelSchema>;

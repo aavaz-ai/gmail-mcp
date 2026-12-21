@@ -34,7 +34,7 @@ describe("Gmail V1 contract", () => {
 
   it("keeps the approved public release identity", () => {
     expect(GMAIL_MCP_PACKAGE_NAME).toBe("@enterpret/gmail-mcp");
-    expect(GMAIL_MCP_VERSION).toBe("0.1.0");
+    expect(GMAIL_MCP_VERSION).toBe("0.2.0");
     const packageJson = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as Record<string, unknown>;

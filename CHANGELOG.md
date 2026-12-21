@@ -2,6 +2,12 @@
 
 All notable changes to this package will be documented here.
 
+## 0.2.0
+
+- `send_email` accepts optional `thread_id`, `in_reply_to` and `references` so a reply lands in the same Gmail thread. `in_reply_to` or `references` without `thread_id`, and any control character in them, are rejected before dispatch. `references` defaults to `in_reply_to`.
+- `send_email` now returns `{ "status": "sent", "message_id", "thread_id" }` from Gmail's response for every send. A successful HTTP response without both ids is reported as `send_unknown_outcome`.
+- Sends without the new fields dispatch the same request as 0.1.0.
+
 ## 0.1.0
 
 - Add the minimal four-tool Gmail MCP surface for approved plain-text sending and user-label management.

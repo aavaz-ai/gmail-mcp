@@ -94,6 +94,17 @@ function assertHeaderLengths(headers: readonly string[]): void {
   }
 }
 
+function threadHeaders(input: SendEmailInput): string[] {
+  if (input.in_reply_to === undefined && input.references === undefined) {
+    return [];
+  }
+  const references = input.references ?? input.in_reply_to;
+  return [
+    ...(input.in_reply_to === undefined ? [] : [`In-Reply-To: ${input.in_reply_to}`]),
+    `References: ${references}`,
+  ];
+}
+
 export function buildMimeMessage(input: SendEmailInput, date: Date): string {
   const headers = [
     `Date: ${formatRfcDate(date)}`,
@@ -101,6 +112,7 @@ export function buildMimeMessage(input: SendEmailInput, date: Date): string {
     ...(input.cc.length === 0 ? [] : [foldAddressHeader("Cc", input.cc)]),
     ...(input.bcc.length === 0 ? [] : [foldAddressHeader("Bcc", input.bcc)]),
     encodeSubjectHeader(input.subject),
+    ...threadHeaders(input),
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",

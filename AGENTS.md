@@ -23,7 +23,7 @@ The only OAuth scopes are:
 - `https://www.googleapis.com/auth/gmail.send`
 - `https://www.googleapis.com/auth/gmail.labels`
 
-Do not add inbox/thread reads, search, drafts, reply/forward, attachments, message labeling or other message mutation, synchronization, triggers, or broader Gmail scopes without a new product and security decision.
+`send_email` may reply into a known thread through `thread_id`, `in_reply_to` and `references` (0.2.0) and returns the sent message and thread ids. Do not add inbox/thread reads, search, drafts, forward, attachments, message labeling or other message mutation, synchronization, triggers, or broader Gmail scopes without a new product and security decision.
 
 Internal provider calls required to resolve label identifiers may not become public read tools or return mailbox/message metadata.
 
@@ -67,6 +67,6 @@ Run typecheck, unit tests, build, executable smoke, package dry-run, production 
 
 ## License And Provenance
 
-- Release metadata is `@enterpret/gmail-mcp@0.1.0` under MIT. Do not publish, tag, or change npm/GitHub state without explicit authorization.
+- Release metadata is `@enterpret/gmail-mcp@0.2.0` under MIT. Do not publish, tag, or change npm/GitHub state without explicit authorization.
 - Upstream repositories are references, not permission to copy wholesale. Before reusing code, pin the exact commit, verify the license at that commit, record source files and modifications in `THIRD_PARTY_NOTICES.md`, preserve required headers, and include the applicable license and NOTICE material.
 - Prefer a small, reviewed adaptation over vendoring a Gmail/Workspace server. Do not mix code from incompatible or unclear licenses.

@@ -9,6 +9,7 @@ import type {
   LabelListVisibility,
   MessageListVisibility,
   SendEmailInput,
+  SendEmailResult,
   UpdateLabelInput,
 } from "./schemas.js";
 
@@ -34,6 +35,10 @@ const providerLabelSchema = z
 const createdProviderLabelSchema = providerLabelSchema.extend({
   type: z.literal("user").optional(),
 });
+
+const sentMessageSchema = z
+  .object({ id: z.string().min(1), threadId: z.string().min(1) })
+  .passthrough();
 
 const providerLabelListSchema = z
   .object({ labels: z.array(providerLabelSchema) })
@@ -138,8 +143,9 @@ export class GmailClient {
     return resolveExactUserLabel(await this.#listLabels(), name);
   }
 
-  async sendEmail(input: SendEmailInput, date: Date): Promise<{ status: "sent" }> {
+  async sendEmail(input: SendEmailInput, date: Date): Promise<SendEmailResult> {
     const raw = encodeMimeForGmail(buildMimeMessage(input, date));
+    const body = input.thread_id === undefined ? { raw } : { raw, threadId: input.thread_id };
     let response: Response;
     try {
       response = await this.#fetch(`${GMAIL_API_BASE_URL}/messages/send`, {
@@ -150,7 +156,7 @@ export class GmailClient {
           Accept: "application/json",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ raw }),
+        body: JSON.stringify(body),
       });
     } catch {
       throw new GmailMcpError("send_unknown_outcome", { outcome: "unknown" });
@@ -166,7 +172,16 @@ export class GmailClient {
       throw errorForStatus(response.status, "not_sent");
     }
 
-    return { status: "sent" };
+    let sent: z.infer<typeof sentMessageSchema>;
+    try {
+      sent = await parseProviderJson(response, sentMessageSchema);
+    } catch {
+      throw new GmailMcpError("send_unknown_outcome", {
+        outcome: "unknown",
+        providerStatus: response.status,
+      });
+    }
+    return { status: "sent", message_id: sent.id, thread_id: sent.threadId };
   }
 
   async createLabel(input: CreateLabelInput): Promise<{ status: "created"; label: PublicLabel }> {

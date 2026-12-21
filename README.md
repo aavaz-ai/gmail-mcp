@@ -40,17 +40,19 @@ Input:
 }
 ```
 
-All five fields are required so the approval surface has an explicit value for every recipient group, subject, and body. Recipient arrays accept bare ASCII mailbox addresses only; display names and surrounding whitespace are rejected. There must be at least one `to` recipient, no exact duplicate across recipient fields, and at most 100 total recipients. Subjects are limited to 200 characters and reject CR, LF, and NUL. Bodies are limited to 100,000 characters and reject NUL.
+To reply inside an existing Gmail thread, add optional `thread_id` (the Gmail thread id), `in_reply_to` (the Message-ID being answered) and `references`. `in_reply_to` and `references` require `thread_id` and reject CR, LF and other control characters; `references` defaults to `in_reply_to`. The request then carries Gmail's `threadId` and the MIME carries `In-Reply-To` and `References`. Approval must show these values too.
+
+The five base fields are required so the approval surface has an explicit value for every recipient group, subject, and body. Recipient arrays accept bare ASCII mailbox addresses only; display names and surrounding whitespace are rejected. There must be at least one `to` recipient, no exact duplicate across recipient fields, and at most 100 total recipients. Subjects are limited to 200 characters and reject CR, LF, and NUL. Bodies are limited to 100,000 characters and reject NUL.
 
 The parser preserves the approved values exactly. The transport independently builds RFC-compatible plain-text MIME with deterministic address and encoded-subject folding, an internally generated UTC `Date` header, UTF-8/base64 body encoding, and Gmail base64url encoding. It never adds `From`, `Reply-To`, or `Message-Id`. Gmail binds the OAuth-authenticated account's configured default sender; this is not necessarily the primary login address.
 
-Success is deliberately minimal:
+Success returns Gmail's ids for the sent message so a later reply can join its thread:
 
 ```json
-{ "status": "sent" }
+{ "status": "sent", "message_id": "18c1f0a2b3c4d5e6", "thread_id": "18c1f0a2b3c4d5e6" }
 ```
 
-The package performs one provider dispatch attempt. A connection failure, lost response, or HTTP 5xx after dispatch begins returns `send_unknown_outcome`, `outcome: "unknown"`, and `retryable: false`. The package never treats that as permission to resend and never exposes Gmail response bodies or provider message IDs.
+The package performs one provider dispatch attempt. A connection failure, lost response, or HTTP 5xx after dispatch begins returns `send_unknown_outcome`, `outcome: "unknown"`, and `retryable: false`. The package never treats that as permission to resend and never exposes Gmail response bodies beyond the sent message and thread ids. A success response without both ids is also `send_unknown_outcome`.
 
 ### Label tools
 

@@ -74,11 +74,11 @@ describe("MCP surface", () => {
     );
   });
 
-  it("dispatches the exact approved send arguments once and returns a minimal result", async () => {
+  it("dispatches the exact approved send arguments once and returns the sent ids", async () => {
     const calls: Array<{ input: string | URL; init?: RequestInit }> = [];
     const client = await connectedClient(async (input, init) => {
       calls.push({ input, init });
-      return new Response(JSON.stringify({ id: "provider-id-must-not-escape" }), {
+      return new Response(JSON.stringify({ id: "provider-id", threadId: "provider-thread" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -94,10 +94,14 @@ describe("MCP surface", () => {
     const result = await client.callTool({ name: "send_email", arguments: args });
 
     expect(result.isError).not.toBe(true);
-    expect(result.structuredContent).toEqual({ status: "sent" });
-    expect(JSON.stringify(result)).not.toContain("provider-id-must-not-escape");
+    expect(result.structuredContent).toEqual({
+      status: "sent",
+      message_id: "provider-id",
+      thread_id: "provider-thread",
+    });
     expect(calls).toHaveLength(1);
     const request = JSON.parse(calls[0].init?.body as string) as { raw: string };
+    expect(Object.keys(request)).toEqual(["raw"]);
     const mime = decodeGmailRaw(request.raw);
     expect(mime).toContain("To: Alice@example.com\r\n");
     expect(mime).not.toContain("\r\nCc:");
