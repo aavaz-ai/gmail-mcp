@@ -42,6 +42,8 @@ Input:
 
 To choose the email's own Message-ID, add optional `message_id`, for example `<attempt-1@example.com>`. It is sent as the `Message-ID` header and does not need `thread_id`, so a first email can set an id that a later reply names in `in_reply_to`.
 
+Gmail may replace this Message-ID on delivery. That is not verified: no real send has checked it yet. Until one has, a reply should rely on `thread_id`, and treat `in_reply_to` and `references` built from your own `message_id` as best effort.
+
 To reply inside an existing Gmail thread, add optional `thread_id` (the Gmail thread id), `in_reply_to` (the Message-ID being answered) and `references`. `in_reply_to` and `references` require `thread_id`; `references` defaults to `in_reply_to`. The request then carries Gmail's `threadId` and the MIME carries `In-Reply-To` and `References`.
 
 `message_id` and `in_reply_to` each take exactly one RFC 5322 message id: ASCII, inside angle brackets, with one `@` and no spaces. `references` takes one or more, separated by one space. Each value is limited to 900 characters. Approval must show all of these values too.
@@ -58,7 +60,7 @@ Success returns Gmail's ids for the sent message so a later reply can join its t
 
 `message_id` and `thread_id` here are Gmail's own ids. Two more fields appear only when they apply:
 
-- `rfc_message_id`: the `Message-ID` header that was sent, when `message_id` was given. It is the value handed to Gmail; the package has no read scope, so it cannot confirm which header the recipient sees.
+- `rfc_message_id`: the `Message-ID` header that was sent, when `message_id` was given. It is the value handed to Gmail, not proof of what was delivered: Gmail may replace it (not verified), and the package has no read scope to check.
 - `thread_changed: true`: Gmail put the email in a different thread from the requested `thread_id`. The email was sent; it is not retried and this is not an error.
 
 The package performs one provider dispatch attempt. A connection failure, lost response, or HTTP 5xx after dispatch begins returns `send_unknown_outcome`, `outcome: "unknown"`, and `retryable: false`. The package never treats that as permission to resend and never exposes Gmail response bodies beyond the sent message and thread ids. A success response without both ids is also `send_unknown_outcome`.

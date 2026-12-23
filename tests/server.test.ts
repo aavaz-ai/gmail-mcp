@@ -74,6 +74,18 @@ describe("MCP surface", () => {
     );
   });
 
+  it("tells callers that Gmail may replace message_id and that replies rely on thread_id", async () => {
+    const client = await connectedClient(async () => {
+      throw new Error("discovery must not call Gmail");
+    });
+    const { tools } = await client.listTools();
+    const messageId = tools.find((tool) => tool.name === "send_email")?.inputSchema.properties
+      ?.message_id as { description?: string } | undefined;
+
+    expect(messageId?.description).toContain("Gmail may replace it on delivery (not verified)");
+    expect(messageId?.description).toContain("a reply should rely on thread_id");
+  });
+
   it("dispatches the exact approved send arguments once and returns the sent ids", async () => {
     const calls: Array<{ input: string | URL; init?: RequestInit }> = [];
     const client = await connectedClient(async (input, init) => {

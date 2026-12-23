@@ -58,7 +58,9 @@ export const sendEmailSchema = z
       .describe("Gmail thread id to reply into."),
     message_id: messageIdSchema
       .optional()
-      .describe("Message-ID header to send, such as <id@example.com>; returned as rfc_message_id."),
+      .describe(
+        "Message-ID header to send, such as <id@example.com>; returned as rfc_message_id. Gmail may replace it on delivery (not verified), so a reply should rely on thread_id.",
+      ),
     in_reply_to: messageIdSchema
       .optional()
       .describe("Message-ID of the message being replied to; requires thread_id."),
@@ -157,7 +159,9 @@ export const sendEmailResultSchema = z
     rfc_message_id: z
       .string()
       .optional()
-      .describe("Message-ID header that was sent; present only when message_id was given."),
+      .describe(
+        "Message-ID header that was sent; present only when message_id was given. Gmail may replace it on delivery (not verified).",
+      ),
     thread_changed: z
       .literal(true)
       .optional()
