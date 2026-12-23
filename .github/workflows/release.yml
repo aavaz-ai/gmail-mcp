@@ -1,3 +1,4 @@
+# Run by hand from main after a reviewed merge; the npm environment's reviewer approves the publish.
 name: Publish npm package
 
 on:
