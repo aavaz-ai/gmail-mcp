@@ -47,7 +47,8 @@ jobs:
           tarball_name="$(npm pack --pack-destination release-artifact | tail -n 1)"
           test -n "$tarball_name"
           test -f "release-artifact/$tarball_name"
-          echo "tarball=release-artifact/$tarball_name" >> "$GITHUB_OUTPUT"
+          # "./" matters: npm reads "folder/file" without it as a GitHub repository.
+          echo "tarball=./release-artifact/$tarball_name" >> "$GITHUB_OUTPUT"
 
       - name: Smoke exact release artifact
         run: node scripts/packed-npx-smoke.mjs "${{ steps.package.outputs.tarball }}"
