@@ -23,7 +23,7 @@ The only OAuth scopes are:
 - `https://www.googleapis.com/auth/gmail.send`
 - `https://www.googleapis.com/auth/gmail.labels`
 
-`send_email` may reply into a known thread through `thread_id`, `in_reply_to` and `references` (0.2.0) and returns the sent message and thread ids. Do not add inbox/thread reads, search, drafts, forward, attachments, message labeling or other message mutation, synchronization, triggers, or broader Gmail scopes without a new product and security decision.
+`send_email` may reply into a known thread through `thread_id`, `in_reply_to` and `references`, and may set its own Message-ID through `message_id` (0.2.0). It returns the sent message and thread ids, the Message-ID it sent, and whether Gmail changed the thread. Do not add inbox/thread reads, search, drafts, forward, attachments, message labeling or other message mutation, synchronization, triggers, or broader Gmail scopes without a new product and security decision.
 
 Internal provider calls required to resolve label identifiers may not become public read tools or return mailbox/message metadata.
 

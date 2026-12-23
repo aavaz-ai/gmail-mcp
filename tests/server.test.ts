@@ -110,6 +110,39 @@ describe("MCP surface", () => {
     expect(Buffer.from(encodedBody, "base64").toString("utf8")).toBe(args.body);
   });
 
+  it("returns rfc_message_id and thread_changed through the tool result", async () => {
+    const client = await connectedClient(
+      async () =>
+        new Response(JSON.stringify({ id: "m2", threadId: "t-new" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+
+    const result = await client.callTool({
+      name: "send_email",
+      arguments: {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Re: hello",
+        body: "Thanks.",
+        thread_id: "t1",
+        message_id: "<attempt-2@example.com>",
+        in_reply_to: "<attempt-1@example.com>",
+      },
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toEqual({
+      status: "sent",
+      message_id: "m2",
+      thread_id: "t-new",
+      rfc_message_id: "<attempt-2@example.com>",
+      thread_changed: true,
+    });
+  });
+
   it("redacts provider bodies, authorization, recipients, subject, and body from errors", async () => {
     let attempts = 0;
     const client = await connectedClient(async () => {

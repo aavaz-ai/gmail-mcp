@@ -181,7 +181,14 @@ export class GmailClient {
         providerStatus: response.status,
       });
     }
-    return { status: "sent", message_id: sent.id, thread_id: sent.threadId };
+    const threadChanged = input.thread_id !== undefined && sent.threadId !== input.thread_id;
+    return {
+      status: "sent",
+      message_id: sent.id,
+      thread_id: sent.threadId,
+      ...(input.message_id === undefined ? {} : { rfc_message_id: input.message_id }),
+      ...(threadChanged ? { thread_changed: true } : {}),
+    };
   }
 
   async createLabel(input: CreateLabelInput): Promise<{ status: "created"; label: PublicLabel }> {

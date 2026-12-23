@@ -121,6 +121,87 @@ describe("Gmail send transport", () => {
     expect(mime).toContain("\r\nReferences: <a1@mail.gmail.com> <a2@mail.gmail.com>\r\n");
   });
 
+  it("sends message_id as the Message-ID header and returns it as rfc_message_id", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m1", threadId: "t1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    const result = await client.sendEmail(
+      {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Hello",
+        body: "First email.",
+        message_id: "<attempt-1.7f0c@example.com>",
+      },
+      fixedDate,
+    );
+
+    expect(result).toEqual({
+      status: "sent",
+      message_id: "m1",
+      thread_id: "t1",
+      rfc_message_id: "<attempt-1.7f0c@example.com>",
+    });
+    const request = requestJson(transport.calls[0]);
+    expect(Object.keys(request)).toEqual(["raw"]);
+    const headers = decodeGmailRaw(request.raw as string).split("\r\n\r\n")[0].split("\r\n");
+    expect(headers.filter((line) => /^message-id:/iu.test(line))).toEqual([
+      "Message-ID: <attempt-1.7f0c@example.com>",
+    ]);
+  });
+
+  it("reports thread_changed when Gmail uses another thread, without a retry", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m2", threadId: "t-new" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await expect(
+      client.sendEmail(
+        {
+          to: ["buyer@example.com"],
+          cc: [],
+          bcc: [],
+          subject: "Re: hello",
+          body: "Thanks.",
+          thread_id: "t1",
+          in_reply_to: "<m1@mail>",
+        },
+        fixedDate,
+      ),
+    ).resolves.toEqual({
+      status: "sent",
+      message_id: "m2",
+      thread_id: "t-new",
+      thread_changed: true,
+    });
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it("sends exactly the 0.1.0 request when no new field is given", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m1", threadId: "t1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await client.sendEmail(
+      { to: ["a@example.com"], cc: [], bcc: [], subject: "s", body: "b" },
+      fixedDate,
+    );
+
+    const request = requestJson(transport.calls[0]);
+    expect(Object.keys(request)).toEqual(["raw"]);
+    expect(decodeGmailRaw(request.raw as string)).toBe(
+      [
+        "Date: Wed, 15 Jul 2026 12:34:56 +0000",
+        "To: a@example.com",
+        "Subject: =?UTF-8?B?cw==?=",
+        "MIME-Version: 1.0",
+        'Content-Type: text/plain; charset="UTF-8"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        "Yg==",
+      ].join("\r\n"),
+    );
+  });
+
   it("treats a sent response without ids as an unknown outcome and never retries", async () => {
     const transport = queuedFetch(jsonResponse({ id: "only-id" }));
     const client = new GmailClient(BEARER_MARKER, transport.fetcher);

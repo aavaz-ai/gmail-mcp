@@ -19,11 +19,22 @@ const emailAddressSchema = z
 
 const recipientArraySchema = z.array(emailAddressSchema).max(MAX_RECIPIENTS);
 
-const threadHeaderSchema = z
+// RFC 5322 msg-id without the obsolete forms: "<" dot-atom "@" (dot-atom / no-fold-literal) ">".
+const DOT_ATOM = `${ATOM}(?:\\.${ATOM})*`;
+const MESSAGE_ID = `<${DOT_ATOM}@(?:${DOT_ATOM}|\\[[!-Z^-~]*\\])>`;
+
+const messageIdSchema = z
   .string()
-  .min(1)
   .max(MAX_THREAD_HEADER_LENGTH)
-  .regex(/^[^\u0000-\u001f\u007f]+$/u, "must not contain CR, LF, or other control characters");
+  .regex(new RegExp(`^${MESSAGE_ID}$`), "must be one RFC 5322 message id such as <id@example.com>");
+
+const messageIdListSchema = z
+  .string()
+  .max(MAX_THREAD_HEADER_LENGTH)
+  .regex(
+    new RegExp(`^${MESSAGE_ID}(?: ${MESSAGE_ID})*$`),
+    "must be RFC 5322 message ids separated by one space",
+  );
 
 export const sendEmailSchema = z
   .object({
@@ -45,12 +56,15 @@ export const sendEmailSchema = z
       .regex(/^[A-Za-z0-9_-]{1,128}$/u, "must be a Gmail thread id")
       .optional()
       .describe("Gmail thread id to reply into."),
-    in_reply_to: threadHeaderSchema
+    message_id: messageIdSchema
+      .optional()
+      .describe("Message-ID header to send, such as <id@example.com>; returned as rfc_message_id."),
+    in_reply_to: messageIdSchema
       .optional()
       .describe("Message-ID of the message being replied to; requires thread_id."),
-    references: threadHeaderSchema
+    references: messageIdListSchema
       .optional()
-      .describe("References header; requires thread_id. Defaults to in_reply_to."),
+      .describe("References header, message ids separated by one space; requires thread_id. Defaults to in_reply_to."),
   })
   .strict()
   .superRefine(({ to, cc, bcc, thread_id, in_reply_to, references }, context) => {
@@ -136,7 +150,19 @@ export const deleteLabelSchema = z
   .strict();
 
 export const sendEmailResultSchema = z
-  .object({ status: z.literal("sent"), message_id: z.string(), thread_id: z.string() })
+  .object({
+    status: z.literal("sent"),
+    message_id: z.string().describe("Gmail's id for the sent message, not its Message-ID header."),
+    thread_id: z.string().describe("Gmail thread the message landed in."),
+    rfc_message_id: z
+      .string()
+      .optional()
+      .describe("Message-ID header that was sent; present only when message_id was given."),
+    thread_changed: z
+      .literal(true)
+      .optional()
+      .describe("Present when Gmail used a different thread from the requested thread_id."),
+  })
   .strict();
 
 const publicLabelResultSchema = z

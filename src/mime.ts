@@ -108,6 +108,7 @@ function threadHeaders(input: SendEmailInput): string[] {
 export function buildMimeMessage(input: SendEmailInput, date: Date): string {
   const headers = [
     `Date: ${formatRfcDate(date)}`,
+    ...(input.message_id === undefined ? [] : [`Message-ID: ${input.message_id}`]),
     foldAddressHeader("To", input.to),
     ...(input.cc.length === 0 ? [] : [foldAddressHeader("Cc", input.cc)]),
     ...(input.bcc.length === 0 ? [] : [foldAddressHeader("Bcc", input.bcc)]),

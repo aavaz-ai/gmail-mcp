@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_BODY_LENGTH,
   MAX_RECIPIENTS,
+  MAX_THREAD_HEADER_LENGTH,
   createLabelSchema,
   deleteLabelSchema,
   sendEmailSchema,
@@ -109,12 +110,73 @@ describe("thread header validation", () => {
     { thread_id: "18c1", references: "<a1@mail>\r\n" },
     { thread_id: "18c1", references: "<a1@mail>\nBcc: a@b.c" },
     { thread_id: "18c1", in_reply_to: "" },
+    { thread_id: "18c1", in_reply_to: "<a1@mail> <a2@mail>" },
   ])("rejects %j", (fields) => {
     expect(sendEmailSchema.safeParse({ ...validSend, ...fields }).success).toBe(false);
   });
 
   it.each([
+    "<attempt-1.7f0c@example.com>",
+    "<CA+abc=_x/y@mail.gmail.com>",
+    "<AM0PR01.x@[127.0.0.1]>",
+    `<${"a".repeat(MAX_THREAD_HEADER_LENGTH - 4)}@b>`,
+  ])("accepts message id %j in every id field", (id) => {
+    const fields = { thread_id: "18c1", message_id: id, in_reply_to: id, references: id };
+    expect(sendEmailSchema.parse({ ...validSend, ...fields })).toEqual({ ...validSend, ...fields });
+  });
+
+  it("accepts message_id without thread_id and several references", () => {
+    expect(sendEmailSchema.safeParse({ ...validSend, message_id: "<a1@mail>" }).success).toBe(true);
+    expect(
+      sendEmailSchema.safeParse({ ...threaded, references: "<a1@mail> <a2@mail> <a3@mail>" })
+        .success,
+    ).toBe(true);
+  });
+
+  describe.each(["message_id", "in_reply_to", "references"])("%s", (field) => {
+    it.each([
+      ["empty", ""],
+      ["no angle brackets", "a1@mail"],
+      ["no opening bracket", "a1@mail>"],
+      ["no closing bracket", "<a1@mail"],
+      ["nested brackets", "<<a1@mail>>"],
+      ["no @", "<not-a-msgid>"],
+      ["two @", "<a1@b@mail>"],
+      ["nothing before @", "<@mail>"],
+      ["nothing after @", "<a1@>"],
+      ["space inside the id", "<a 1@mail>"],
+      ["leading space", " <a1@mail>"],
+      ["trailing space", "<a1@mail> "],
+      ["empty dot atom", "<a..1@mail>"],
+      ["character outside a dot atom", "<a,1@mail>"],
+      ["CRLF header injection", "<a1@mail>\r\nBcc: a@b.c"],
+      ["CRLF inside the id", "<a1\r\nBcc: x@mail>"],
+      ["trailing LF", "<a1@mail>\n"],
+      ["tab", "<a1@mail>\t<a2@mail>"],
+      ["NUL", "<a1\0@mail>"],
+      ["DEL", "<a1\u007f@mail>"],
+      ["NEL", "<a1\u0085@mail>"],
+      ["line separator", "<a1\u2028@mail>"],
+      ["non-ASCII", "<h\u00e9llo@mail>"],
+      ["two spaces between ids", "<a1@mail>  <a2@mail>"],
+      ["no space between ids", "<a1@mail><a2@mail>"],
+      ["comma between ids", "<a1@mail>, <a2@mail>"],
+      ["over the length limit", `<${"a".repeat(MAX_THREAD_HEADER_LENGTH - 3)}@b>`],
+    ])("rejects %s", (_case, value) => {
+      const parsed = sendEmailSchema.safeParse({ ...validSend, thread_id: "18c1", [field]: value });
+      expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual([field]);
+      expect(parsed.error?.issues.map((issue) => issue.code)).not.toContain("unrecognized_keys");
+    });
+  });
+
+  it("rejects several ids in message_id", () => {
+    const parsed = sendEmailSchema.safeParse({ ...validSend, message_id: "<a1@mail> <a2@mail>" });
+    expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([["message_id"]]);
+  });
+
+  it.each([
     { in_reply_to: "<a1@mail.gmail.com>" },
+    { message_id: "<a1@mail>\r\nBcc: a@b.c" },
     { thread_id: "18c1", references: "x\r\nBcc: a@b.c" },
   ])("rejects %j before any Gmail call", async (fields) => {
     let calls = 0;
