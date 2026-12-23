@@ -4,7 +4,7 @@ First-party, minimal Gmail MCP for explicitly approved plain-text sending and Gm
 
 Maintained by Enterpret as the Gmail integration for the Enterpret Agent. Its standards-based MCP interface can also be used by compatible hosts that meet the approval and replay-safety requirements documented below.
 
-This repository contains the `@enterpret/gmail-mcp@0.1.0` MIT-licensed release candidate. It is prepared for local packing and installed-artifact validation, but it has not been published or enabled in production.
+This repository contains the MIT-licensed source of `@enterpret/gmail-mcp`, version 0.2.0. See [CHANGELOG.md](CHANGELOG.md) for what each version changed.
 
 ## V1 surface
 
@@ -133,12 +133,12 @@ Also inspect the packed files, install the reviewed tarball into a fresh tempora
 The packed-artifact discovery smoke accepts the tarball produced by `npm pack` and executes that exact artifact through `npx` without making a Gmail API call:
 
 ```bash
-node scripts/packed-npx-smoke.mjs /path/to/enterpret-gmail-mcp-0.1.0.tgz
+node scripts/packed-npx-smoke.mjs /path/to/enterpret-gmail-mcp-0.2.0.tgz
 ```
 
 ## Release gates
 
-The intended release lineage is a reviewed source revision → `@enterpret/gmail-mcp@0.1.0` → an exact deployment pin. Repository readiness, npm publication, OAuth configuration, host safety policy, integration testing, and production enablement are independent gates. Google's sensitive-scope verification is required for broad external production use of `gmail.send`.
+The intended release lineage is a reviewed source revision → `@enterpret/gmail-mcp@0.2.0` → an exact deployment pin. Repository readiness, npm publication, OAuth configuration, host safety policy, integration testing, and production enablement are independent gates. Google's sensitive-scope verification is required for broad external production use of `gmail.send`.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for provenance. No source from the upstream reference implementations was copied or adapted.
 
