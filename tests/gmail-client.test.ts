@@ -38,7 +38,7 @@ function requestJson(call: RecordedCall): Record<string, unknown> {
 describe("Gmail send transport", () => {
   it("makes one send attempt with the exact validated payload encoded as MIME", async () => {
     const transport = queuedFetch(
-      jsonResponse({ id: "provider-id-must-not-escape", threadId: "provider-thread" }),
+      jsonResponse({ id: "provider-id", threadId: "provider-thread" }),
     );
     const client = new GmailClient(BEARER_MARKER, transport.fetcher);
     const input = {
@@ -49,7 +49,11 @@ describe("Gmail send transport", () => {
       body: "Complete body\nwith Unicode: नमस्ते 👋",
     };
 
-    await expect(client.sendEmail(input, fixedDate)).resolves.toEqual({ status: "sent" });
+    await expect(client.sendEmail(input, fixedDate)).resolves.toEqual({
+      status: "sent",
+      message_id: "provider-id",
+      thread_id: "provider-thread",
+    });
     expect(transport.calls).toHaveLength(1);
     const [call] = transport.calls;
     expect(call.url).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
@@ -66,6 +70,149 @@ describe("Gmail send transport", () => {
     expect(mime).not.toMatch(/(^|\r\n)From:/u);
     const encodedBody = mime.split("\r\n\r\n")[1].replaceAll("\r\n", "");
     expect(Buffer.from(encodedBody, "base64").toString("utf8")).toBe(input.body);
+  });
+
+  it("threaded send posts threadId and reply headers and returns the provider ids", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m2", threadId: "t1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    const result = await client.sendEmail(
+      {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Re: 20 minutes on your Q3 decision?",
+        body: "Following up.",
+        thread_id: "t1",
+        in_reply_to: "<m1@mail>",
+      },
+      fixedDate,
+    );
+
+    expect(result).toEqual({ status: "sent", message_id: "m2", thread_id: "t1" });
+    expect(transport.calls).toHaveLength(1);
+    const request = requestJson(transport.calls[0]);
+    expect(request.threadId).toBe("t1");
+    const mime = decodeGmailRaw(request.raw as string);
+    expect(mime).toContain("\r\nIn-Reply-To: <m1@mail>\r\n");
+    expect(mime).toContain("\r\nReferences: <m1@mail>\r\n");
+  });
+
+  it("threaded send keeps explicit references", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m3", threadId: "18c1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await client.sendEmail(
+      {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Re: hello",
+        body: "Thanks.",
+        thread_id: "18c1",
+        in_reply_to: "<a2@mail.gmail.com>",
+        references: "<a1@mail.gmail.com> <a2@mail.gmail.com>",
+      },
+      fixedDate,
+    );
+
+    const mime = decodeGmailRaw(requestJson(transport.calls[0]).raw as string);
+    expect(mime).toContain("\r\nIn-Reply-To: <a2@mail.gmail.com>\r\n");
+    expect(mime).toContain("\r\nReferences: <a1@mail.gmail.com> <a2@mail.gmail.com>\r\n");
+  });
+
+  it("sends message_id as the Message-ID header and returns it as rfc_message_id", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m1", threadId: "t1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    const result = await client.sendEmail(
+      {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Hello",
+        body: "First email.",
+        message_id: "<attempt-1.7f0c@example.com>",
+      },
+      fixedDate,
+    );
+
+    expect(result).toEqual({
+      status: "sent",
+      message_id: "m1",
+      thread_id: "t1",
+      rfc_message_id: "<attempt-1.7f0c@example.com>",
+    });
+    const request = requestJson(transport.calls[0]);
+    expect(Object.keys(request)).toEqual(["raw"]);
+    const headers = decodeGmailRaw(request.raw as string).split("\r\n\r\n")[0].split("\r\n");
+    expect(headers.filter((line) => /^message-id:/iu.test(line))).toEqual([
+      "Message-ID: <attempt-1.7f0c@example.com>",
+    ]);
+  });
+
+  it("reports thread_changed when Gmail uses another thread, without a retry", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m2", threadId: "t-new" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await expect(
+      client.sendEmail(
+        {
+          to: ["buyer@example.com"],
+          cc: [],
+          bcc: [],
+          subject: "Re: hello",
+          body: "Thanks.",
+          thread_id: "t1",
+          in_reply_to: "<m1@mail>",
+        },
+        fixedDate,
+      ),
+    ).resolves.toEqual({
+      status: "sent",
+      message_id: "m2",
+      thread_id: "t-new",
+      thread_changed: true,
+    });
+    expect(transport.calls).toHaveLength(1);
+  });
+
+  it("sends exactly the 0.1.0 request when no new field is given", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "m1", threadId: "t1" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await client.sendEmail(
+      { to: ["a@example.com"], cc: [], bcc: [], subject: "s", body: "b" },
+      fixedDate,
+    );
+
+    const request = requestJson(transport.calls[0]);
+    expect(Object.keys(request)).toEqual(["raw"]);
+    expect(decodeGmailRaw(request.raw as string)).toBe(
+      [
+        "Date: Wed, 15 Jul 2026 12:34:56 +0000",
+        "To: a@example.com",
+        "Subject: =?UTF-8?B?cw==?=",
+        "MIME-Version: 1.0",
+        'Content-Type: text/plain; charset="UTF-8"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        "Yg==",
+      ].join("\r\n"),
+    );
+  });
+
+  it("treats a sent response without ids as an unknown outcome and never retries", async () => {
+    const transport = queuedFetch(jsonResponse({ id: "only-id" }));
+    const client = new GmailClient(BEARER_MARKER, transport.fetcher);
+
+    await expect(
+      client.sendEmail(
+        { to: ["a@example.com"], cc: [], bcc: [], subject: "s", body: "b" },
+        fixedDate,
+      ),
+    ).rejects.toEqual(expect.objectContaining({ code: "send_unknown_outcome", outcome: "unknown" }));
+    expect(transport.calls).toHaveLength(1);
   });
 
   it.each([

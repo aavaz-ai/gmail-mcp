@@ -4,7 +4,7 @@ First-party, minimal Gmail MCP for explicitly approved plain-text sending and Gm
 
 Maintained by Enterpret as the Gmail integration for the Enterpret Agent. Its standards-based MCP interface can also be used by compatible hosts that meet the approval and replay-safety requirements documented below.
 
-This repository contains the `@enterpret/gmail-mcp@0.1.0` MIT-licensed release candidate. It is prepared for local packing and installed-artifact validation, but it has not been published or enabled in production.
+This repository contains the MIT-licensed source of `@enterpret/gmail-mcp`, version 0.2.0. See [CHANGELOG.md](CHANGELOG.md) for what each version changed.
 
 ## V1 surface
 
@@ -20,7 +20,7 @@ The integration requests exactly two scopes:
 - `https://www.googleapis.com/auth/gmail.send`
 - `https://www.googleapis.com/auth/gmail.labels`
 
-No message, thread, inbox, or search reads are exposed. V1 also excludes drafts, replies, forwarding, attachments, HTML, raw MIME, sender aliases, message labeling, archive/trash/star/read mutations, synchronization, triggers, HTTP MCP transport, and unrelated Workspace services.
+No message, thread, inbox, or search reads are exposed. V1 also excludes drafts, forwarding, attachments, HTML, raw MIME, sender aliases, message labeling, archive/trash/star/read mutations, synchronization, triggers, HTTP MCP transport, and unrelated Workspace services.
 
 As of July 2026, Google classifies `gmail.labels` as non-sensitive and `gmail.send` as sensitive; neither scope is restricted. The sensitive send scope still requires the applicable OAuth app verification for broad external production, but this exact scope set does not invoke the restricted-scope security assessment/CASA path. Do not broaden the scopes without a new product and security review.
 
@@ -40,17 +40,30 @@ Input:
 }
 ```
 
-All five fields are required so the approval surface has an explicit value for every recipient group, subject, and body. Recipient arrays accept bare ASCII mailbox addresses only; display names and surrounding whitespace are rejected. There must be at least one `to` recipient, no exact duplicate across recipient fields, and at most 100 total recipients. Subjects are limited to 200 characters and reject CR, LF, and NUL. Bodies are limited to 100,000 characters and reject NUL.
+To choose the email's own Message-ID, add optional `message_id`, for example `<attempt-1@example.com>`. It is sent as the `Message-ID` header and does not need `thread_id`, so a first email can set an id that a later reply names in `in_reply_to`.
 
-The parser preserves the approved values exactly. The transport independently builds RFC-compatible plain-text MIME with deterministic address and encoded-subject folding, an internally generated UTC `Date` header, UTF-8/base64 body encoding, and Gmail base64url encoding. It never adds `From`, `Reply-To`, or `Message-Id`. Gmail binds the OAuth-authenticated account's configured default sender; this is not necessarily the primary login address.
+Gmail may replace this Message-ID on delivery. That is not verified: no real send has checked it yet. Until one has, a reply should rely on `thread_id`, and treat `in_reply_to` and `references` built from your own `message_id` as best effort.
 
-Success is deliberately minimal:
+To reply inside an existing Gmail thread, add optional `thread_id` (the Gmail thread id), `in_reply_to` (the Message-ID being answered) and `references`. `in_reply_to` and `references` require `thread_id`; `references` defaults to `in_reply_to`. The request then carries Gmail's `threadId` and the MIME carries `In-Reply-To` and `References`.
+
+`message_id` and `in_reply_to` each take exactly one RFC 5322 message id: ASCII, inside angle brackets, with one `@` and no spaces. `references` takes one or more, separated by one space. Each value is limited to 900 characters. Approval must show all of these values too.
+
+The five base fields are required so the approval surface has an explicit value for every recipient group, subject, and body. Recipient arrays accept bare ASCII mailbox addresses only; display names and surrounding whitespace are rejected. There must be at least one `to` recipient, no exact duplicate across recipient fields, and at most 100 total recipients. Subjects are limited to 200 characters and reject CR, LF, and NUL. Bodies are limited to 100,000 characters and reject NUL.
+
+The parser preserves the approved values exactly. The transport independently builds RFC-compatible plain-text MIME with deterministic address and encoded-subject folding, an internally generated UTC `Date` header, UTF-8/base64 body encoding, and Gmail base64url encoding. It never adds `From` or `Reply-To`, and adds `Message-ID` only when `message_id` is given. Gmail binds the OAuth-authenticated account's configured default sender; this is not necessarily the primary login address.
+
+Success returns Gmail's ids for the sent message so a later reply can join its thread:
 
 ```json
-{ "status": "sent" }
+{ "status": "sent", "message_id": "18c1f0a2b3c4d5e6", "thread_id": "18c1f0a2b3c4d5e6" }
 ```
 
-The package performs one provider dispatch attempt. A connection failure, lost response, or HTTP 5xx after dispatch begins returns `send_unknown_outcome`, `outcome: "unknown"`, and `retryable: false`. The package never treats that as permission to resend and never exposes Gmail response bodies or provider message IDs.
+`message_id` and `thread_id` here are Gmail's own ids. Two more fields appear only when they apply:
+
+- `rfc_message_id`: the `Message-ID` header that was sent, when `message_id` was given. It is the value handed to Gmail, not proof of what was delivered: Gmail may replace it (not verified), and the package has no read scope to check.
+- `thread_changed: true`: Gmail put the email in a different thread from the requested `thread_id`. The email was sent; it is not retried and this is not an error.
+
+The package performs one provider dispatch attempt. A connection failure, lost response, or HTTP 5xx after dispatch begins returns `send_unknown_outcome`, `outcome: "unknown"`, and `retryable: false`. The package never treats that as permission to resend and never exposes Gmail response bodies beyond the sent message and thread ids. A success response without both ids is also `send_unknown_outcome`.
 
 ### Label tools
 
@@ -120,12 +133,12 @@ Also inspect the packed files, install the reviewed tarball into a fresh tempora
 The packed-artifact discovery smoke accepts the tarball produced by `npm pack` and executes that exact artifact through `npx` without making a Gmail API call:
 
 ```bash
-node scripts/packed-npx-smoke.mjs /path/to/enterpret-gmail-mcp-0.1.0.tgz
+node scripts/packed-npx-smoke.mjs /path/to/enterpret-gmail-mcp-0.2.0.tgz
 ```
 
 ## Release gates
 
-The intended release lineage is a reviewed source revision → `@enterpret/gmail-mcp@0.1.0` → an exact deployment pin. Repository readiness, npm publication, OAuth configuration, host safety policy, integration testing, and production enablement are independent gates. Google's sensitive-scope verification is required for broad external production use of `gmail.send`.
+The intended release lineage is a reviewed source revision → `@enterpret/gmail-mcp@0.2.0` → an exact deployment pin. Repository readiness, npm publication, OAuth configuration, host safety policy, integration testing, and production enablement are independent gates. Google's sensitive-scope verification is required for broad external production use of `gmail.send`.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for provenance. No source from the upstream reference implementations was copied or adapted.
 

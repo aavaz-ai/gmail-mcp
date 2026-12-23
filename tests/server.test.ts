@@ -74,11 +74,23 @@ describe("MCP surface", () => {
     );
   });
 
-  it("dispatches the exact approved send arguments once and returns a minimal result", async () => {
+  it("tells callers that Gmail may replace message_id and that replies rely on thread_id", async () => {
+    const client = await connectedClient(async () => {
+      throw new Error("discovery must not call Gmail");
+    });
+    const { tools } = await client.listTools();
+    const messageId = tools.find((tool) => tool.name === "send_email")?.inputSchema.properties
+      ?.message_id as { description?: string } | undefined;
+
+    expect(messageId?.description).toContain("Gmail may replace it on delivery (not verified)");
+    expect(messageId?.description).toContain("a reply should rely on thread_id");
+  });
+
+  it("dispatches the exact approved send arguments once and returns the sent ids", async () => {
     const calls: Array<{ input: string | URL; init?: RequestInit }> = [];
     const client = await connectedClient(async (input, init) => {
       calls.push({ input, init });
-      return new Response(JSON.stringify({ id: "provider-id-must-not-escape" }), {
+      return new Response(JSON.stringify({ id: "provider-id", threadId: "provider-thread" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -94,16 +106,53 @@ describe("MCP surface", () => {
     const result = await client.callTool({ name: "send_email", arguments: args });
 
     expect(result.isError).not.toBe(true);
-    expect(result.structuredContent).toEqual({ status: "sent" });
-    expect(JSON.stringify(result)).not.toContain("provider-id-must-not-escape");
+    expect(result.structuredContent).toEqual({
+      status: "sent",
+      message_id: "provider-id",
+      thread_id: "provider-thread",
+    });
     expect(calls).toHaveLength(1);
     const request = JSON.parse(calls[0].init?.body as string) as { raw: string };
+    expect(Object.keys(request)).toEqual(["raw"]);
     const mime = decodeGmailRaw(request.raw);
     expect(mime).toContain("To: Alice@example.com\r\n");
     expect(mime).not.toContain("\r\nCc:");
     expect(mime).toContain("Bcc: blind@example.com\r\n");
     const encodedBody = mime.split("\r\n\r\n")[1].replaceAll("\r\n", "");
     expect(Buffer.from(encodedBody, "base64").toString("utf8")).toBe(args.body);
+  });
+
+  it("returns rfc_message_id and thread_changed through the tool result", async () => {
+    const client = await connectedClient(
+      async () =>
+        new Response(JSON.stringify({ id: "m2", threadId: "t-new" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+
+    const result = await client.callTool({
+      name: "send_email",
+      arguments: {
+        to: ["buyer@example.com"],
+        cc: [],
+        bcc: [],
+        subject: "Re: hello",
+        body: "Thanks.",
+        thread_id: "t1",
+        message_id: "<attempt-2@example.com>",
+        in_reply_to: "<attempt-1@example.com>",
+      },
+    });
+
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toEqual({
+      status: "sent",
+      message_id: "m2",
+      thread_id: "t-new",
+      rfc_message_id: "<attempt-2@example.com>",
+      thread_changed: true,
+    });
   });
 
   it("redacts provider bodies, authorization, recipients, subject, and body from errors", async () => {

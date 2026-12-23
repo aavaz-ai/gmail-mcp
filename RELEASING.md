@@ -20,7 +20,7 @@ npm ci
 npm run check
 npm audit --omit=dev --audit-level=high
 npm pack --pack-destination /absolute/reviewed-artifact-directory
-node scripts/packed-npx-smoke.mjs /absolute/reviewed-artifact-directory/enterpret-gmail-mcp-0.1.0.tgz
+node scripts/packed-npx-smoke.mjs /absolute/reviewed-artifact-directory/enterpret-gmail-mcp-0.2.0.tgz
 ```
 
 Inspect and install that exact tarball in a clean temporary consumer. Confirm its package name, version, contents, checksum, CLI version, and exact four-tool discovery immediately before the separately authorized bootstrap publication. Publish the reviewed tarball itself rather than repacking the source directory. Never place npm credentials or Gmail tokens in repository files, workflow inputs, or logs.
